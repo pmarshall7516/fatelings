@@ -38,3 +38,20 @@ export function isLocalCatalogPreview(profile: "local" | "stable", enabled: bool
 export function shouldSyncLocalServerCompatibility(profile: "local" | "stable"): boolean {
   return profile === "local";
 }
+
+/**
+ * An exact-release Local build can use the same authoritative challenge
+ * evaluator as the installed Game. A candidate Catalog must remain in the
+ * browser-only preview path until its player database is synchronized to the
+ * same immutable release.
+ */
+export function shouldUseAuthoritativeLocalChallengeRuntime(
+  profile: "local" | "stable",
+  previewEnabled: boolean,
+  localCatalogReleaseId: string,
+  serverCatalogReleaseId: string | null | undefined,
+): boolean {
+  return isLocalCatalogPreview(profile, previewEnabled)
+    && localCatalogReleaseId !== "unversioned"
+    && serverCatalogReleaseId === localCatalogReleaseId;
+}

@@ -137,6 +137,7 @@ import { combatLoadingNarration, combatSwapTravelOffset } from "./lib/presentati
 import { updateOpponentRevealState } from "./lib/combat-visibility";
 import {
   challengeDescription,
+  collectibleHasSelectableTrackButton,
   completedTrackedChallengeIds,
   challengesFor,
   collectibleAssetPath,
@@ -3287,15 +3288,23 @@ function CollectionScreen({
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [elementId, setElementId] = useState<string | null>(null);
+  const [trackableOnly, setTrackableOnly] = useState(false);
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
   const selectedElementIds = new Set(elementId ? [elementId] : []);
   const matchesSearch = (entry: { id: string; name: string }) =>
     !normalizedQuery || entry.id.toLocaleLowerCase().includes(normalizedQuery) || entry.name.toLocaleLowerCase().includes(normalizedQuery);
-  const rollcasters = sortByCollectibleId(data.catalog.rollcasters).filter(matchesSearch);
-  const critters = sortByCollectibleId(data.catalog.critters).filter(
-    (critter) => matchesSearch(critter) && matchesSelectedElements(critter, selectedElementIds),
+  const matchesTrackable = (type: CollectibleType, id: string) => !trackableOnly || collectibleHasSelectableTrackButton(data, type, id);
+  const rollcasters = sortByCollectibleId(data.catalog.rollcasters).filter(
+    (rollcaster) => matchesSearch(rollcaster) && matchesTrackable("rollcaster", rollcaster.id),
   );
-  const relics = sortByCollectibleId(data.catalog.relics).filter(matchesSearch);
+  const critters = sortByCollectibleId(data.catalog.critters).filter(
+    (critter) => matchesSearch(critter)
+      && matchesSelectedElements(critter, selectedElementIds)
+      && matchesTrackable("critter", critter.id),
+  );
+  const relics = sortByCollectibleId(data.catalog.relics).filter(
+    (relic) => matchesSearch(relic) && matchesTrackable("relic", relic.id),
+  );
   const displayedCount = tab === "rollcasters" ? rollcasters.length : tab === "critters" ? critters.length : relics.length;
   const cardMeasurementRef = useRef<HTMLDivElement>(null);
   const [collectionCardHeight, setCollectionCardHeight] = useState<number | null>(null);
@@ -3347,9 +3356,16 @@ function CollectionScreen({
           />
         </label>
         <div className="collection-filter-slot">
-          {tab === "critters"
-            ? <ElementFilter data={data} selectedId={elementId} onChange={setElementId} />
-            : <div className="collection-filter-placeholder" aria-hidden="true" />}
+          <div className="collection-filter-controls">
+            <div className="collection-trackable-control">
+              <span>Trackable</span>
+              <div className="collection-toggle" data-selected={trackableOnly ? 2 : 1} role="group" aria-label="Trackable">
+                <button type="button" className={!trackableOnly ? "selected" : ""} aria-pressed={!trackableOnly} onClick={() => setTrackableOnly(false)}>Off</button>
+                <button type="button" className={trackableOnly ? "selected" : ""} aria-pressed={trackableOnly} onClick={() => setTrackableOnly(true)}>On</button>
+              </div>
+            </div>
+            {tab === "critters" && <ElementFilter data={data} selectedId={elementId} onChange={setElementId} />}
+          </div>
         </div>
       </div>
       <div className="collection-grid-content" style={collectionGridStyle}>
@@ -3648,7 +3664,7 @@ function ShopScreen({
             aria-hidden="true"
           ><LootboxSprite lootbox={lootbox} variant="closed" /></span>
           <strong className="shop-item-name lootbox-shop-name">{lootbox.name}</strong>
-          <b className="shop-price lootbox-shop-price"><span className="numeric-text">{formatAmount(shopPurchaseItemQuantity(entry, quantity))} x Lootboxes</span><span className="lootbox-price-icon" aria-hidden="true"><AssetIcon path={catalogAssetPath(data,"currency",currency.id,currency.asset_path)} alt="" loading="eager" fallback={<Coins />} /></span><span className="shop-price-cost">{formatAmount(totalPrice)}</span></b>
+          <b className="shop-price lootbox-shop-price"><span className="numeric-text">{formatAmount(shopPurchaseItemQuantity(entry, quantity))} x</span><span className="lootbox-price-icon" aria-hidden="true"><AssetIcon path={catalogAssetPath(data,"currency",currency.id,currency.asset_path)} alt="" loading="eager" fallback={<Coins />} /></span><span className="shop-price-cost">{formatAmount(totalPrice)}</span></b>
           <div className="shop-card-progress-slot" aria-hidden="true" />
           <div className="lootbox-shop-actions">
             {purchased ? <>
@@ -4441,7 +4457,7 @@ function ShopEntryCard({ data, entry, quantity, busy, onQuantityChange, onPurcha
         </h3>
       </div>
       <div className="shop-entry-meta">
-        <strong className="numeric-text">{formatAmount(shopPurchaseItemQuantity(entry, quantity))} x {lineType}</strong>
+        <strong className="numeric-text">{formatAmount(shopPurchaseItemQuantity(entry, quantity))} x</strong>
         <span className="shop-price"><AssetIcon path={catalogAssetPath(data, "currency", currency.id, currency.asset_path)} alt={currency.name} fallback={<Coins size={18} />} /><span className="shop-price-cost">{formatAmount(shopPurchasePrice(entry, quantity))}</span></span>
       </div>
       <ShopProgressBar current={statusAvailability.current} projected={projected} goal={statusAvailability.goal} type={lineType} showCompletion={complete || maxOwned} />

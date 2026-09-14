@@ -1,5 +1,5 @@
 import { calculateLoadoutStats, equippedRelicIdsForCritter, nextOpenSquadSlot } from "../src/lib/loadout.js";
-import { challengeDescription, collectibleIsUnlocked, completedTrackedChallengeIds, progressFor, trackedChallengesForDisplay, trackedSlotFor } from "../src/lib/collectibles.js";
+import { challengeDescription, collectibleHasSelectableTrackButton, collectibleIsUnlocked, completedTrackedChallengeIds, progressFor, trackedChallengesForDisplay, trackedSlotFor } from "../src/lib/collectibles.js";
 import { loadSeenChallengeCompletions, rememberSeenChallengeCompletion } from "../src/lib/notifications.js";
 import { limitRollcasterAbilityIds, limitRollcasterAbilitySlots } from "../src/lib/game.js";
 import { MAX_ROLLCASTER_ABILITY_SLOTS, relicSlotUnlocks, rollcasterAbilitySlotUnlocks, xpProgress } from "../src/lib/progression.js";
@@ -218,6 +218,46 @@ const sparseTrackingData = {
   },
 } as AppData;
 check(trackedChallengesForDisplay(sparseTrackingData).map((row) => `${row.challenge_id}:${row.slot_order}`).join(",") === "tracked-top:1,tracked-bottom:2", "Sparse tracked slots must compact after a manual untrack.");
+
+const trackableFilterChallenge = trackedChallenge("trackable-filter");
+const trackableFilterData = {
+  catalog: {
+    ...catalog,
+    collectibleUnlockChallenges: [
+      { ...trackableFilterChallenge, collectible_id: "candidate" },
+      { ...trackableFilterChallenge, id: "completed-filter", collectible_id: "completed" },
+      { ...trackableFilterChallenge, id: "blocked-filter", collectible_id: "blocked" },
+      { ...trackableFilterChallenge, id: "derived-filter", challenge_type: "own_collectible", collectible_id: "derived" },
+    ],
+  },
+  player: {
+    ...player,
+    critters: [],
+    collectibleSnapshot: {
+      ...player.collectibleSnapshot,
+      progress: [
+        { challenge_id: "completed-filter", current: "5", goal: "5", completed: true, eligible: true, trackable: true },
+        { challenge_id: "blocked-filter", current: "0", goal: "5", completed: false, eligible: false, trackable: false },
+      ],
+    },
+  },
+} as AppData;
+check(collectibleHasSelectableTrackButton(trackableFilterData, "critter", "candidate"), "Trackable filtering must include a locked collectible with an eligible tracked challenge.");
+check(!collectibleHasSelectableTrackButton(trackableFilterData, "critter", "completed"), "Trackable filtering must exclude collectibles whose tracked challenges are complete.");
+check(!collectibleHasSelectableTrackButton(trackableFilterData, "critter", "blocked"), "Trackable filtering must exclude collectibles whose tracked challenges are gated.");
+check(!collectibleHasSelectableTrackButton(trackableFilterData, "critter", "derived"), "Trackable filtering must exclude challenges without a selectable Track button.");
+const ownedTrackableData = {
+  catalog: {
+    ...trackableFilterData.catalog,
+    critters: [...trackableFilterData.catalog.critters, { ...trackableFilterData.catalog.critters[0], id: "owned-candidate" }],
+    collectibleUnlockChallenges: [...trackableFilterData.catalog.collectibleUnlockChallenges, { ...trackableFilterChallenge, collectible_id: "owned-candidate" }],
+  },
+  player: {
+    ...trackableFilterData.player,
+    critters: [{ ...player.critters[0], critter_id: "owned-candidate" }],
+  },
+} as AppData;
+check(!collectibleHasSelectableTrackButton(ownedTrackableData, "critter", "owned-candidate"), "Trackable filtering must exclude unlocked collectibles without a selectable Track button.");
 check(trackedSlotFor(sparseTrackingData, "tracked-bottom") === 2, "Tracked challenge controls must report the compacted slot number.");
 const goalReachedButUnmarkedData = {
   ...sparseTrackingData,

@@ -49,6 +49,7 @@ import { resolveDesktopProfile } from "./desktop-profile";
 import {
   isLocalCatalogPreview,
   resolveLocalServerCompatibilityIdentity,
+  shouldUseAuthoritativeLocalChallengeRuntime,
   shouldSyncLocalServerCompatibility,
   type LocalServerCompatibilityIdentity,
 } from "./local-release-preview";
@@ -82,6 +83,7 @@ const localCatalogPreview = isLocalCatalogPreview(
   desktopProfile.profile,
   import.meta.env.VITE_GAME_LOCAL_CATALOG_PREVIEW === "true",
 );
+let localPlayerCatalogReleaseId: string | null = null;
 // Every Game build is release-backed. Catalog authoring data is never a Game
 // runtime dependency, including local development and browser previews.
 const gameCatalogMode = "release";
@@ -237,6 +239,15 @@ function writeLocalChallengeState(state: ReturnType<typeof emptyLocalChallengePr
   writeLocalChallengePreviewState(localChallengePreviewStorage(), localChallengePreviewStorageKey(), state);
 }
 
+function useAuthoritativeLocalChallengeRuntime(serverCatalogReleaseId = localPlayerCatalogReleaseId): boolean {
+  return shouldUseAuthoritativeLocalChallengeRuntime(
+    desktopProfile.profile,
+    localCatalogPreview,
+    gameCatalogReleaseId,
+    serverCatalogReleaseId,
+  );
+}
+
 export type GameUpdateStatus = {
   environment: "production";
   channel: "stable";
@@ -267,6 +278,7 @@ export function syncLocalServerCompatibility(): Promise<GameUpdateStatus | null>
   if (!localServerCompatibilityPromise) {
     localServerCompatibilityPromise = (async () => {
       const status = await getGameUpdateStatus();
+      localPlayerCatalogReleaseId = status.active?.catalogReleaseId ?? null;
       if (status.active) {
         applyServerCompatibilityIdentity(
           resolveLocalServerCompatibilityIdentity(
@@ -318,7 +330,7 @@ async function getServerCollectiblePlayerSnapshot(): Promise<CollectiblePlayerSn
 
 export async function getCollectiblePlayerSnapshot(): Promise<CollectiblePlayerSnapshot> {
   const serverSnapshot = await getServerCollectiblePlayerSnapshot();
-  return localCatalogPreview
+  return localCatalogPreview && !useAuthoritativeLocalChallengeRuntime()
     ? mergeLocalChallengeSnapshot(serverSnapshot, readLocalChallengeState())
     : serverSnapshot;
 }
@@ -557,6 +569,8 @@ type PlayerBootstrapPayload = {
 };
 
 function playerStateFromBootstrap(payload: PlayerBootstrapPayload): PlayerState {
+  localPlayerCatalogReleaseId = payload.server_catalog_version;
+  const authoritativeLocalChallengeRuntime = useAuthoritativeLocalChallengeRuntime(payload.server_catalog_version);
   const unlockedSkillIdsByCritter: Record<string, string[]> = {};
   for (const row of payload.unlocked_skills ?? []) {
     unlockedSkillIdsByCritter[row.user_critter_id] = [
@@ -584,7 +598,7 @@ function playerStateFromBootstrap(payload: PlayerBootstrapPayload): PlayerState 
     unlockedAbilityIdsByRollcaster,
     dungeonProgress: payload.dungeon_progress ?? [],
     dungeonRunHistory: payload.dungeon_run_history ?? [],
-    collectibleSnapshot: localCatalogPreview
+    collectibleSnapshot: localCatalogPreview && !authoritativeLocalChallengeRuntime
       ? mergeLocalChallengeSnapshot(
         { ...emptyCollectibleSnapshot(), ...(payload.collectible_snapshot ?? {}) },
         readLocalChallengeState(),
@@ -1157,7 +1171,7 @@ export function resolveDungeonRunWithTimeout(runId: string): Promise<void> {
 }
 
 export async function trackCollectibleChallenge(challengeId: string): Promise<void> {
-  if (localCatalogPreview) {
+  if (localCatalogPreview && !useAuthoritativeLocalChallengeRuntime()) {
     const catalog = await loadCatalog();
     const challenge = catalog.collectibleUnlockChallenges.find((row) => row.id === challengeId);
     if (!challenge || !isTrackableChallenge(challenge, catalog.unlockChallengeTemplates)) {
@@ -1175,7 +1189,7 @@ export async function trackCollectibleChallenge(challengeId: string): Promise<vo
 }
 
 export async function untrackCollectibleChallenge(challengeId: string): Promise<void> {
-  if (localCatalogPreview) {
+  if (localCatalogPreview && !useAuthoritativeLocalChallengeRuntime()) {
     writeLocalChallengeState(untrackLocalChallenge(readLocalChallengeState(), challengeId));
     return;
   }
@@ -1414,7 +1428,7 @@ export async function submitCollectibleCombatEvents(
   events: CombatProgressEvent[],
 ): Promise<CollectiblePlayerSnapshot> {
   if (events.length === 0) return getCollectiblePlayerSnapshot();
-  if (localCatalogPreview) {
+  if (localCatalogPreview && !useAuthoritativeLocalChallengeRuntime()) {
     const [catalog, serverSnapshot] = await Promise.all([
       loadCatalog(),
       getServerCollectiblePlayerSnapshot(),

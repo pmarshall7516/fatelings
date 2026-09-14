@@ -626,6 +626,16 @@ export function isTrackableChallenge(
     && challenge.parameters?.tracking_required !== false;
 }
 
+export function collectibleHasSelectableTrackButton(data: AppData, type: CollectibleType, id: string): boolean {
+  if (collectibleIsUnlocked(data, type, id)) return false;
+  return challengesFor(data, type, id).some((challenge) => {
+    const progress = progressFor(data, challenge.id);
+    return isTrackableChallenge(challenge, data.catalog.unlockChallengeTemplates)
+      && !progress.completed
+      && progress.trackable !== false;
+  });
+}
+
 export function trackedSlotFor(data: AppData, challengeId: string): number | null {
   return trackedChallengesForDisplay(data).find((row) => row.challenge_id === challengeId)?.slot_order ?? null;
 }
